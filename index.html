@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>เรียลไทม์ ฟาร์มเมอร์</title>
+    <link rel="icon" href="data:,">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #e8f5e9; margin: 0; padding: 15px; text-align: center; }
+        .container { max-width: 800px; margin: 0 auto; background: white; padding: 20px; border-radius: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); box-sizing: border-box; }
+        
+        .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #ddd; padding-bottom: 15px; margin-bottom: 20px; }
+        .profile { display: flex; align-items: center; gap: 10px; text-align: left; }
+        .profile img { width: 60px; height: 60px; border-radius: 50%; object-fit: cover; border: 3px solid #4CAF50; cursor: pointer; transition: transform 0.2s; }
+        .stats { display: flex; gap: 10px; font-weight: bold; font-size: 1.1em; }
+        .stat-item { background: #f1f8e9; padding: 8px 12px; border-radius: 10px; display: flex; align-items: center; gap: 5px; }
+        
+        .plots-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px; margin-bottom: 20px; }
+        .plot { background: #8d6e63; height: 130px; border-radius: 12px; display: flex; flex-direction: column; justify-content: center; align-items: center; color: white; cursor: pointer; border: 4px solid #5d4037; position: relative; transition: transform 0.1s;}
+        .plot:active { transform: scale(0.95); }
+        .emoji { font-size: 3.5em; filter: drop-shadow(0px 4px 2px rgba(0,0,0,0.2)); }
+        
+        .progress-bar { width: 80%; background: rgba(0,0,0,0.3); height: 8px; border-radius: 5px; margin-top: 8px; overflow: hidden; display: none; }
+        .progress-fill { height: 100%; background: #4CAF50; width: 0%; transition: width 1s linear; }
+
+        .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px; }
+        button { padding: 12px 15px; border: none; border-radius: 10px; font-size: 1em; cursor: pointer; font-weight: bold; transition: all 0.1s; box-shadow: 0 4px 0 rgba(0,0,0,0.2); }
+        button:active { transform: translateY(4px); box-shadow: 0 0 0 rgba(0,0,0,0); }
+        .btn-spin { background: #ff9800; color: white; box-shadow: 0 4px 0 #e65100; }
+        .btn-upgrade { background: #2196F3; color: white; box-shadow: 0 4px 0 #0d47a1; }
+
+        .auth-box { font-size: 0.9em; color: #555; text-align: left; background: #f5f5f5; padding: 15px; border-radius: 10px; border: 1px dashed #ccc; }
+        .auth-box input { width: calc(100% - 70px); padding: 8px; border: 1px solid #ccc; border-radius: 5px; margin-right: 5px; }
+        .auth-box .input-group { display: flex; margin-bottom: 10px; }
+        .auth-box button { padding: 8px 10px; font-size: 0.9em; box-shadow: none; border-radius: 5px; background: #607d8b; color: white; }
+
+        /* Modal */
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); align-items: center; justify-content: center; z-index: 100; backdrop-filter: blur(3px); }
+        .modal-content { background: white; padding: 25px; border-radius: 15px; width: 90%; max-width: 500px; max-height: 85vh; overflow-y: auto; text-align: center; }
+        
+        .crop-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 15px; }
+        .crop-item { background: #f9f9f9; padding: 10px; border-radius: 10px; cursor: pointer; border: 2px solid #eee; transition: 0.2s; position: relative; }
+        .crop-item:active { transform: scale(0.95); }
+        .cost-badge { position: absolute; top: -10px; right: -10px; background: #f44336; color: white; padding: 3px 8px; border-radius: 10px; font-size: 0.8em; font-weight: bold; border: 2px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.2);}
+        
+        /* สไตล์ของวงล้อรูเล็ต */
+        .wheel-container { position: relative; width: 280px; height: 280px; margin: 20px auto; }
+        .pointer { position: absolute; top: -15px; left: 50%; transform: translateX(-50%); font-size: 3em; z-index: 10; filter: drop-shadow(0px 3px 3px rgba(0,0,0,0.5)); }
+        .wheel {
+            width: 100%; height: 100%; border-radius: 50%; border: 6px solid #ef6c00; box-sizing: border-box;
+            position: relative; overflow: hidden; box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+            transition: transform 4s cubic-bezier(0.15, 0.8, 0.15, 1);
+            background: conic-gradient(
+                #fff3e0 0 22.5deg, #ffe0b2 22.5deg 67.5deg, #fff3e0 67.5deg 112.5deg, #ffe0b2 112.5deg 157.5deg,
+                #fff3e0 157.5deg 202.5deg, #ffe0b2 202.5deg 247.5deg, #fff3e0 247.5deg 292.5deg, #ffe0b2 292.5deg 337.5deg,
+                #fff3e0 337.5deg 360deg
+            );
+        }
+        /* แผ่นวงล้อ 8 ช่อง */
+        .slice { position: absolute; top: 0; left: 50%; width: 60px; height: 50%; transform-origin: bottom center; margin-left: -30px; display: flex; justify-content: center; padding-top: 15px; box-sizing: border-box; }
+        .slice span { font-size: 2.2em; filter: drop-shadow(0px 2px 2px rgba(0,0,0,0.2)); }
+
+        @media (max-width: 600px) {
+            .header { flex-direction: column; gap: 15px; }
+            .stats { flex-wrap: wrap; justify-content: center; width: 100%; }
+            .controls { grid-template-columns: 1fr; }
+            .crop-list { grid-template-columns: repeat(2, 1fr); }
+            .emoji { font-size: 3em; }
+            .plot { height: 110px; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <div class="profile" onclick="document.getElementById('profileUpload').click()">
+            <img id="profileImg" src="https://ui-avatars.com/api/?name=Farmer&background=random&color=fff&size=128" alt="Profile">
+            <input type="file" id="profileUpload" style="display:none" accept="image/*" onchange="uploadProfilePic(event)">
+            <div>
+                <div style="font-size: 0.85em; color: #666; font-weight: bold;">LEVEL <span id="homeLevel" style="color:#2196F3; font-size:1.2em;">1</span></div>
+                <div style="font-size: 1.2em; font-weight: bold;">ฟาร์มของฉัน</div>
+            </div>
+        </div>
+        <div class="stats">
+            <div class="stat-item">💰 <span id="moneyDisplay">0</span></div>
+            <div class="stat-item">🛡️ <span id="shieldDisplay">0</span>/3</div>
+            <div class="stat-item">🎡 <span id="spinDisplay">0</span>/50</div>
+        </div>
+    </div>
+
+    <div style="text-align: right; margin-bottom: 10px; font-size: 0.9em; font-weight: bold;">
+        รีฟิลสปินฟรีใน: <span id="spinTimer" style="color: #ff9800;">00:00</span>
+    </div>
+
+    <div class="plots-grid">
+        <div class="plot" onclick="handlePlotClick(0)" id="plot-0"></div>
+        <div class="plot" onclick="handlePlotClick(1)" id="plot-1"></div>
+        <div class="plot" onclick="handlePlotClick(2)" id="plot-2"></div>
+        <div class="plot" onclick="handlePlotClick(3)" id="plot-3"></div>
+    </div>
+
+    <div class="controls">
+        <button class="btn-spin" onclick="openSpinModal()">🎡 หมุนวงล้อ (1 สปิน)</button>
+        <button class="btn-upgrade" onclick="upgradeHome()">🏠 อัปเกรดบ้าน (<span id="upgradeCost">10,000</span>)</button>
+    </div>
+
+    <div class="auth-box">
+        <strong>🔑 รหัส ID ของคุณ (เก็บไว้ล็อกอินเครื่องอื่น):</strong>
+        <div class="input-group">
+            <input type="text" id="playerIdInput" readonly>
+            <button onclick="copyId()">คัดลอก</button>
+        </div>
+        <strong>🔄 ล็อกอินด้วย ID เก่า:</strong>
+        <div class="input-group">
+            <input type="text" id="loginInput" placeholder="วาง ID เก่าตรงนี้...">
+            <button onclick="loginWithId()">ล็อกอิน</button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal ปลูกผัก -->
+<div id="cropModal" class="modal">
+    <div class="modal-content">
+        <h3>🌱 เลือกผักที่จะปลูก</h3>
+        <p style="font-size:0.9em; color:#666;">(เช็คเงินในกระเป๋าของคุณด้วยนะ)</p>
+        <div class="crop-list" id="cropList"></div>
+        <button onclick="closeModal('cropModal')" style="background:#f44336; color:white; width:100%; margin-top:15px;">ยกเลิก</button>
+    </div>
+</div>
+
+<!-- Modal แอนิเมชันสปินแบบวงล้อ -->
+<div id="spinModal" class="modal">
+    <div class="modal-content" style="background: #fff3e0; border: 4px solid #ffb74d;">
+        <h2 style="color: #ef6c00; margin-top:0;">เสี่ยงโชค!</h2>
+        
+        <div class="wheel-container">
+            <div class="pointer">🔻</div>
+            <div class="wheel" id="rouletteWheel">
+                <!-- ใส่ไอเทมในวงล้อตามองศา (8 ช่อง ช่องละ 45 องศา) -->
+                <div class="slice" style="transform: rotate(0deg)"><span>🎟️</span></div> <!-- 5 Spin -->
+                <div class="slice" style="transform: rotate(45deg)"><span>🎫</span></div> <!-- 20 Spin -->
+                <div class="slice" style="transform: rotate(90deg)"><span>🎰</span></div> <!-- 50 Spin -->
+                <div class="slice" style="transform: rotate(135deg)"><span>🛡️</span></div> <!-- โล่ -->
+                <div class="slice" style="transform: rotate(180deg)"><span>🥷</span></div> <!-- ขโมย -->
+                <div class="slice" style="transform: rotate(225deg)"><span>💵</span></div> <!-- เงิน 1 -->
+                <div class="slice" style="transform: rotate(270deg)"><span>💴</span></div> <!-- เงิน 2 -->
+                <div class="slice" style="transform: rotate(315deg)"><span>💰</span></div> <!-- แจ็คพอต -->
+            </div>
+        </div>
+
+        <h3 id="spinResultText" style="min-height: 30px; color: #424242;">กดปุ่มเพื่อหมุน!</h3>
+        <button id="startSpinBtn" onclick="executeSpin()" style="background:#ff9800; color:white; width:100%; font-size:1.2em;">เริ่มหมุน!</button>
+        <button id="closeSpinBtn" onclick="closeModal('spinModal')" style="background:#4CAF50; color:white; width:100%; display:none; font-size:1.2em;">รับรางวัล!</button>
+    </div>
+</div>
+
+<script>
+    var SUPABASE_URL = 'https://gxbeborlyndkzpufgzvh.supabase.co';
+    var SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd4YmVib3JseW5ka3pwdWZnenZoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgyNTc0NjcsImV4cCI6MjA5MzgzMzQ2N30.vzv2Swf1xxVYSQGlCdmIirt2yP_vq1fju9DIexSzuIc';
+    var supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    let player = { id: '', money: 1000, spins: 50, shields: 0, home_level: 1, last_spin_regen: new Date() };
+    let myPlots = [];
+    let selectedPlotIndex = -1;
+    let wheelRotation = 0; // ตัวแปรเก็บองศาวงล้อปัจจุบัน
+
+    // เพิ่ม cost (ราคาปลูก) ในผักแต่ละชนิด
+    const crops = [
+        { level: 1, emoji: '🌱', timeSec: 10, cost: 20, reward: 100, name: 'ต้นอ่อน' },
+        { level: 2, emoji: '🌾', timeSec: 30, cost: 100, reward: 350, name: 'ข้าว' },
+        { level: 3, emoji: '🥕', timeSec: 60, cost: 250, reward: 800, name: 'แครอท' },
+        { level: 4, emoji: '🥔', timeSec: 300, cost: 1500, reward: 4500, name: 'มันฝรั่ง' },
+        { level: 5, emoji: '🌽', timeSec: 600, cost: 3500, reward: 10000, name: 'ข้าวโพด' },
+        { level: 6, emoji: '🍅', timeSec: 1800, cost: 12000, reward: 35000, name: 'มะเขือเทศ' },
+        { level: 7, emoji: '🍆', timeSec: 3600, cost: 28000, reward: 80000, name: 'มะเขือม่วง' },
+        { level: 8, emoji: '🍉', timeSec: 7200, cost: 65000, reward: 180000, name: 'แตงโม' },
+        { level: 9, emoji: '🎃', timeSec: 14400, cost: 150000, reward: 400000, name: 'ฟักทอง' },
+        { level: 10, emoji: '🍇', timeSec: 28800, cost: 350000, reward: 900000, name: 'องุ่น' },
+        { level: 11, emoji: '🍓', timeSec: 43200, cost: 600000, reward: 1500000, name: 'สตรอว์เบอร์รี' },
+        { level: 12, emoji: '🍍', timeSec: 86400, cost: 1500000, reward: 4000000, name: 'สับปะรด' }
+    ];
+
+    // --- เปลี่ยนไปใช้ LocalStorage แทน Cookie ตัดปัญหารีโหลดแล้วลืม ---
+    function getStoredId() { return localStorage.getItem('player_id'); }
+    function setStoredId(id) { localStorage.setItem('player_id', id); }
+    function generateUUID() { return 'xxxx-xxxx-xxxx-xxxx'.replace(/[x]/g, function(c) { return (Math.random() * 16 | 0).toString(16); }); }
+
+    async function initGame() {
+        let id = getStoredId();
+        if (!id) {
+            id = 'farmer-' + generateUUID();
+            setStoredId(id);
+            await supabase.from('players').insert([{ id: id, spins: 50, money: 1000 }]);
+        }
+        document.getElementById('playerIdInput').value = id;
+        player.id = id;
+        
+        await loadPlayerData();
+        await loadPlots();
+        renderCropModal();
+        
+        setInterval(gameLoop, 1000);
+    }
+
+    async function loadPlayerData() {
+        let { data } = await supabase.from('players').select('*').eq('id', player.id).single();
+        if (data) {
+            player = data;
+            if(player.profile_pic) document.getElementById('profileImg').src = player.profile_pic;
+            updateUI();
+        }
+    }
+
+    async function loadPlots() {
+        let { data } = await supabase.from('plots').select('*').eq('player_id', player.id);
+        if (data) myPlots = data;
+        updatePlotsUI();
+    }
+
+    function updateUI() {
+        document.getElementById('moneyDisplay').innerText = player.money.toLocaleString();
+        document.getElementById('spinDisplay').innerText = player.spins;
+        document.getElementById('shieldDisplay').innerText = player.shields;
+        document.getElementById('homeLevel').innerText = player.home_level;
+        document.getElementById('upgradeCost').innerText = getUpgradeCost().toLocaleString();
+    }
+
+    function getUpgradeCost() { return Math.floor(10000 * Math.pow(1.5, player.home_level - 1)); }
+
+    async function gameLoop() {
+        updatePlotsUI();
+        if (player.spins < 50) {
+            let lastRegen = new Date(player.last_spin_regen).getTime();
+            let now = Date.now();
+            let diffMs = now - lastRegen;
+            let fiveMinsMs = 5 * 60 * 1000;
+            
+            if (diffMs >= fiveMinsMs) {
+                let gained = Math.floor(diffMs / fiveMinsMs);
+                let newSpins = Math.min(50, player.spins + gained);
+                let newLastRegen = new Date(lastRegen + (gained * fiveMinsMs)).toISOString();
+                player.spins = newSpins; player.last_spin_regen = newLastRegen;
+                updateUI();
+                await supabase.from('players').update({ spins: newSpins, last_spin_regen: newLastRegen }).eq('id', player.id);
+            }
+            let nextRegenIn = fiveMinsMs - (diffMs % fiveMinsMs);
+            let m = Math.floor(nextRegenIn / 60000); let s = Math.floor((nextRegenIn % 60000) / 1000);
+            document.getElementById('spinTimer').innerText = `${m.toString().padStart(2,'0')}:${s.toString().padStart(2,'0')}`;
+        } else {
+            document.getElementById('spinTimer').innerText = "MAX";
+            document.getElementById('spinTimer').style.color = "#4CAF50";
+        }
+    }
+
+    function updatePlotsUI() {
+        for (let i = 0; i < 4; i++) {
+            let plotDiv = document.getElementById(`plot-${i}`);
+            let plotData = myPlots.find(p => p.plot_index === i);
+            
+            if (!plotData) {
+                plotDiv.innerHTML = `<span style="font-size:2em; opacity:0.5;">🪹</span><br>ที่ดินว่าง`;
+                plotDiv.style.background = '#8d6e63';
+                continue;
+            }
+
+            let cropInfo = crops.find(c => c.level === plotData.crop_level);
+            let readyTime = new Date(plotData.ready_at).getTime();
+            let now = Date.now();
+            
+            if (now >= readyTime) {
+                plotDiv.innerHTML = `<div class="emoji" style="animation: bounce 0.5s infinite alternate;">${cropInfo.emoji}</div><b style="color:#ffeb3b; text-shadow: 1px 1px 2px #000;">พร้อมเก็บ!</b>`;
+                plotDiv.style.background = '#4CAF50';
+            } else {
+                let totalTimeMs = cropInfo.timeSec * 1000;
+                let plantedTime = readyTime - totalTimeMs;
+                let progress = ((now - plantedTime) / totalTimeMs) * 100;
+                let remainingSec = Math.ceil((readyTime - now)/1000);
+                
+                plotDiv.innerHTML = `
+                    <div class="emoji" style="opacity:0.7; transform: scale(0.8);">${cropInfo.emoji}</div>
+                    <div style="font-size:0.9em; font-weight:bold;">${formatTime(remainingSec)}</div>
+                    <div class="progress-bar" style="display:block"><div class="progress-fill" style="width:${progress}%"></div></div>
+                `;
+                plotDiv.style.background = '#6d4c41';
+            }
+        }
+    }
+
+    function formatTime(sec) {
+        if(sec < 60) return sec + 's';
+        let m = Math.floor(sec/60); let s = sec%60;
+        if(m < 60) return `${m}m ${s}s`;
+        let h = Math.floor(m/60); m = m%60;
+        return `${h}h ${m}m`;
+    }
+
+    function handlePlotClick(index) {
+        let plotData = myPlots.find(p => p.plot_index === index);
+        if (!plotData) {
+            selectedPlotIndex = index;
+            renderCropModal(); // อัปเดตสีตามเงินที่มี
+            document.getElementById('cropModal').style.display = 'flex';
+        } else {
+            if (Date.now() >= new Date(plotData.ready_at).getTime()) harvestCrop(plotData);
+        }
+    }
+
+    function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+
+    function renderCropModal() {
+        let html = '';
+        crops.forEach(c => {
+            // เช็คว่ามีเงินพอปลูกไหม
+            let canAfford = player.money >= c.cost;
+            let bgStyle = canAfford ? 'background: #f9f9f9;' : 'background: #eceff1; opacity: 0.6; cursor: not-allowed;';
+            
+            html += `
+                <div class="crop-item" style="${bgStyle}" onclick="${canAfford ? `plantCrop(${c.level})` : `alert('เงินไม่พอซื้อเมล็ดพันธุ์!')`}">
+                    <div class="cost-badge">-${c.cost}</div>
+                    <div class="emoji" style="font-size:2.5em;">${c.emoji}</div>
+                    <b style="color:#2e7d32;">${c.name}</b><br>
+                    <span style="font-size:0.85em; color:#666;">⏱️ ${formatTime(c.timeSec)}</span><br>
+                    <b style="color:#f57c00; font-size:0.9em;">💰 ${c.reward.toLocaleString()}</b>
+                </div>
+            `;
+        });
+        document.getElementById('cropList').innerHTML = html;
+    }
+
+    async function plantCrop(level) {
+        let cropInfo = crops.find(c => c.level === level);
+        if (player.money < cropInfo.cost) return; // เช็คซ้ำกันพลาด
+        
+        closeModal('cropModal');
+        
+        // หักเงินค่าปลูก
+        player.money -= cropInfo.cost;
+        updateUI();
+        await supabase.from('players').update({ money: player.money }).eq('id', player.id);
+
+        let readyAt = new Date(Date.now() + (cropInfo.timeSec * 1000)).toISOString();
+        let newPlot = { player_id: player.id, plot_index: selectedPlotIndex, crop_level: level, ready_at: readyAt };
+        
+        // อัปเดต UI ชั่วคราวก่อน (Optimistic UI)
+        let tempId = 'temp-' + Date.now();
+        myPlots.push({...newPlot, id: tempId});
+        updatePlotsUI();
+
+        // เอา .select() ออกเพื่อแก้บั๊ก Error 406/409 ที่แจ้งมา
+        await supabase.from('plots').insert([newPlot]);
+        
+        // โหลดข้อมูลล่าสุดจาก DB ป้องกันบั๊กทับซ้อน
+        await loadPlots();
+    }
+
+    async function harvestCrop(plotData) {
+        let cropInfo = crops.find(c => c.level === plotData.crop_level);
+        let multiplier = 1 + (player.home_level * 0.1);
+        let earn = Math.floor(cropInfo.reward * multiplier);
+        
+        myPlots = myPlots.filter(p => p.id !== plotData.id);
+        player.money += earn;
+        updateUI(); updatePlotsUI();
+
+        await supabase.from('plots').delete().eq('id', plotData.id);
+        await supabase.from('players').update({ money: player.money }).eq('id', player.id);
+    }
+
+    // --- ระบบวงล้อรูเล็ต ---
+    function openSpinModal() {
+        document.getElementById('spinModal').style.display = 'flex';
+        document.getElementById('startSpinBtn').style.display = 'block';
+        document.getElementById('closeSpinBtn').style.display = 'none';
+        document.getElementById('spinResultText').innerText = 'กดปุ่มเพื่อหมุน!';
+    }
+
+    async function executeSpin() {
+        if (player.spins <= 0) { alert('สปินหมดแล้ว! รอครบ 5 นาทีนะ'); return; }
+
+        // ปิดปุ่มหมุน ป้องกันการกดเบิ้ล
+        document.getElementById('startSpinBtn').style.display = 'none';
+        let textDisplay = document.getElementById('spinResultText');
+        textDisplay.innerText = 'กำลังลุ้น...';
+
+        player.spins--; updateUI();
+        await supabase.from('players').update({ spins: player.spins }).eq('id', player.id);
+
+        let rand = Math.random();
+        let targetIndex = 0; // ตำแหน่งไอเทม 0 ถึง 7 (อ้างอิงจาก DOM HTML ด้านบน)
+        
+        // สุ่มหาว่าวงล้อจะไปตกที่ Index ไหน
+        if (rand < 0.1) targetIndex = 0; // 5 Spin
+        else if (rand < 0.15) targetIndex = 1; // 20 Spin
+        else if (rand < 0.17) targetIndex = 2; // 50 Spin
+        else if (rand < 0.3) targetIndex = 3; // โล่
+        else if (rand < 0.5) targetIndex = 4; // ขโมย
+        else if (rand < 0.7) targetIndex = 5; // เงิน 1
+        else if (rand < 0.9) targetIndex = 6; // เงิน 2
+        else targetIndex = 7; // แจ็คพอต
+
+        // คำนวณองศาการหมุน: 1 ช่อง = 45 องศา (เป้าหมายต้องถูกลบด้วยองศาช่อง เพื่อให้ช่องนั้นมาอยู่ตรงกลางด้านบน (0 องศา))
+        let targetAngle = -(targetIndex * 45); 
+        // หมุนเพิ่มอีก 5 รอบ (1800 องศา) เพื่อให้ดูเหมือนหมุนแรงๆ
+        let extraSpins = 360 * 5; 
+        
+        // คำนวณองศารวมสะสม ไม่ให้มันตีกลับหลัง
+        let baseRotation = Math.ceil(wheelRotation / 360) * 360; 
+        wheelRotation = baseRotation + extraSpins + targetAngle;
+
+        document.getElementById('rouletteWheel').style.transform = `rotate(${wheelRotation}deg)`;
+
+        // รอจนกว่าแอนิเมชันจะหยุด (4 วินาที)
+        setTimeout(async () => {
+            let multiplier = 1 + (player.home_level * 0.1);
+            let resultMsg = "";
+            let doSteal = false;
+
+            // ตรวจสอบของรางวัลตามเป้าหมาย
+            if (targetIndex === 0) { player.spins += 5; resultMsg = "ได้สปินฟรี +5!"; }
+            else if (targetIndex === 1) { player.spins += 20; resultMsg = "ได้สปินฟรี +20!"; }
+            else if (targetIndex === 2) { player.spins += 50; resultMsg = "แจ็คพอต!! ได้สปินฟรี +50!"; }
+            else if (targetIndex === 3) { 
+                if (player.shields < 3) player.shields++; 
+                resultMsg = "ได้รับ 1 โล่ป้องกัน!"; 
+            }
+            else if (targetIndex === 4) { doSteal = true; resultMsg = "กำลังแอบขโมย..."; }
+            else if (targetIndex === 5) { 
+                let m = Math.floor(1000 * multiplier); player.money += m; resultMsg = `ได้รับเงิน ${m.toLocaleString()}!`; 
+            }
+            else if (targetIndex === 6) { 
+                let m = Math.floor(5000 * multiplier); player.money += m; resultMsg = `ได้รับเงิน ${m.toLocaleString()}!`; 
+            }
+            else if (targetIndex === 7) { 
+                let m = Math.floor(30000 * multiplier); player.money += m; resultMsg = `แจ็คพอต!! ได้เงิน ${m.toLocaleString()}!`; 
+            }
+
+            if (doSteal) {
+                let { data } = await supabase.rpc('steal_crop', { stealer_id: player.id, home_level: player.home_level });
+                resultMsg = data ? data.msg : "เป้าหมายไม่มีผักให้ขโมย!";
+                await loadPlayerData(); 
+            } else {
+                await supabase.from('players').update({ 
+                    money: player.money, spins: Math.min(100, player.spins), shields: player.shields 
+                }).eq('id', player.id);
+            }
+
+            textDisplay.innerText = resultMsg;
+            document.getElementById('closeSpinBtn').style.display = 'block';
+            updateUI();
+        }, 4000); // 4000ms = 4s ตรงกับ CSS Transition
+    }
+
+    async function upgradeHome() {
+        let cost = getUpgradeCost();
+        if (player.money >= cost) {
+            player.money -= cost; player.home_level++;
+            updateUI();
+            await supabase.from('players').update({ money: player.money, home_level: player.home_level }).eq('id', player.id);
+            alert(`🎉 อัปเกรดบ้านเป็น LEVEL ${player.home_level} สำเร็จ!`);
+        } else {
+            alert('เงินไม่พออัปเกรด!');
+        }
+    }
+
+    function uploadProfilePic(event) {
+        let file = event.target.files[0];
+        if (!file) return;
+        let reader = new FileReader();
+        reader.onload = async function(e) {
+            let base64 = e.target.result;
+            document.getElementById('profileImg').src = base64;
+            player.profile_pic = base64;
+            await supabase.from('players').update({ profile_pic: base64 }).eq('id', player.id);
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function copyId() {
+        let input = document.getElementById('playerIdInput');
+        input.select(); document.execCommand("copy");
+        alert("คัดลอก ID เรียบร้อย! เก็บไว้ดีๆ นะครับ");
+    }
+    
+    function loginWithId() {
+        let newId = document.getElementById('loginInput').value.trim();
+        if (newId) {
+            setStoredId(newId);
+            window.location.reload();
+        }
+    }
+
+    // แก้บั๊ก CSS Animation Keyframe สำหรับเด้งๆ
+    const styleSheet = document.createElement("style");
+    styleSheet.innerText = `@keyframes bounce { from { transform: translateY(0); } to { transform: translateY(-10px); } }`;
+    document.head.appendChild(styleSheet);
+
+    initGame();
+</script>
+</body>
+</html>
